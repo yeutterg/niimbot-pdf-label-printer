@@ -1,4 +1,4 @@
-# PDF Label Printer
+# Bulk PDF Printing App for Niimbot Thermal Printers
 
 Open a 50 × 30 mm label PDF, choose the inclusive page range, connect
 your NIIMBOT M2_H over Bluetooth or USB, and click **Print Range**. One PDF
