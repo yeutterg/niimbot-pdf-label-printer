@@ -54,7 +54,15 @@ struct PrinterSmokeTest {
         } catch {
             precondition(failingConnection.ends == 1 && progress == [1])
         }
-        print("Darkness threshold, PDF raster orientation, distinct range pages, batch protocol, and partial failure passed.")
+
+        // Resume: a fresh connection prints only the unconfirmed pages.
+        let resumed = TestPrinter()
+        let resumedJob = PrinterJob(resumed)
+        try await resumedJob.identify()
+        try await resumedJob.printPages(Array(pages.dropFirst(progress.count))) { _ in }
+        precondition(resumed.bitmaps == [pages[1].bitmap] && resumed.ends == 1)
+        precondition(PrinterJob.describe(printerError: 8).contains("did not feed"))
+        print("Darkness threshold, PDF raster orientation, distinct range pages, batch protocol, partial failure, and resume passed.")
     }
 }
 

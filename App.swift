@@ -40,6 +40,7 @@ struct LabelPrinterView: View {
     @State private var printed = 0
     @State private var total = 0
     @State private var status = "Open a label PDF to get started."
+    @State private var resume: ResumePoint?
     @AppStorage("threshold") private var threshold = Double(LabelRaster.defaultThreshold)
 
     private var range: ClosedRange<Int>? {
@@ -49,6 +50,12 @@ struct LabelPrinterView: View {
     }
 
     private var hasPrinter: Bool { link == .bluetooth ? bluetoothID != nil : usbPort != nil }
+
+    /// The unfinished part of the last interrupted print, if it belongs to the open PDF.
+    private var pendingResume: ClosedRange<Int>? {
+        guard let resume, resume.document === document else { return nil }
+        return resume.pages
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -152,9 +159,17 @@ struct LabelPrinterView: View {
                 if isPrinting {
                     Button("Stop") { work?.cancel() }
                 } else {
-                    Button("Print Range", action: printRange)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(range == nil || job == nil || work != nil)
+                    if let pendingResume {
+                        Button("Resume from Page \(pendingResume.lowerBound)", action: resumePrinting)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(work != nil || (job == nil && !hasPrinter))
+                        Button("Print Range", action: printRange)
+                            .disabled(range == nil || (job == nil && !hasPrinter) || work != nil)
+                    } else {
+                        Button("Print Range", action: printRange)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(range == nil || job == nil || work != nil)
+                    }
                 }
             }
         }
@@ -176,6 +191,7 @@ struct LabelPrinterView: View {
             return
         }
         document = pdf
+        resume = nil
         filename = url.lastPathComponent
         first = "1"
         last = String(pdf.pageCount)
@@ -202,32 +218,41 @@ struct LabelPrinterView: View {
 
     private func connect() {
         let selectedLink = link
-        let selectedBluetooth = bluetoothID
-        let selectedUSB = usbPort
         status = "Connecting to the printer…"
         work = Task {
             defer { work = nil }
-            var pending: (any PrinterConnection)?
             do {
-                switch selectedLink {
-                case .bluetooth:
-                    guard let selectedBluetooth else { return }
-                    pending = bluetooth
-                    try await bluetooth.open(selectedBluetooth)
-                case .usb:
-                    guard let selectedUSB else { return }
-                    pending = try USBConnection(path: selectedUSB)
-                }
-                guard let pending else { return }
-                let printer = PrinterJob(pending)
-                try await printer.identify()
-                connection = pending
-                job = printer
+                try await openPrinter()
                 status = "NIIMBOT M2_H connected over \(selectedLink.rawValue)."
             } catch {
-                pending?.close()
                 status = error.localizedDescription
             }
+        }
+    }
+
+    /// Connects to the selected printer and confirms it is an M2_H.
+    @discardableResult
+    private func openPrinter() async throws -> PrinterJob {
+        var pending: (any PrinterConnection)?
+        do {
+            switch link {
+            case .bluetooth:
+                guard let bluetoothID else { throw LabelError("Select the printer and connect again.") }
+                pending = bluetooth
+                try await bluetooth.open(bluetoothID)
+            case .usb:
+                guard let usbPort else { throw LabelError("Select the USB port and connect again.") }
+                pending = try USBConnection(path: usbPort)
+            }
+            guard let pending else { throw LabelError("Select a printer.") }
+            let printer = PrinterJob(pending)
+            try await printer.identify()
+            connection = pending
+            job = printer
+            return printer
+        } catch {
+            pending?.close()
+            throw error
         }
     }
 
@@ -239,8 +264,21 @@ struct LabelPrinterView: View {
     }
 
     private func printRange() {
-        guard let document, let range, let job else { return }
+        guard let range else { return }
+        startPrinting(range)
+    }
+
+    private func resumePrinting() {
+        guard let pages = pendingResume else { return }
+        first = String(pages.lowerBound)
+        last = String(pages.upperBound)
+        startPrinting(pages)
+    }
+
+    private func startPrinting(_ range: ClosedRange<Int>) {
+        guard let document else { return }
         let cutoff = Int(threshold)
+        resume = nil
         printed = 0
         total = range.count
         isPrinting = true
@@ -260,9 +298,16 @@ struct LabelPrinterView: View {
                     }
                     await Task.yield()
                 }
+                let printer: PrinterJob
+                if let job {
+                    printer = job
+                } else {
+                    status = "Reconnecting to the printer…"
+                    printer = try await openPrinter()
+                }
                 beganSending = true
                 status = "Printing PDF page \(range.lowerBound)…"
-                try await job.printPages(pages) { count in
+                try await printer.printPages(pages) { count in
                     printed = count
                     if count < total { status = "Printing PDF page \(range.lowerBound + count)…" }
                 }
@@ -274,15 +319,24 @@ struct LabelPrinterView: View {
                     self.job = nil
                     let detail = error is CancellationError ? "Stopped." : error.localizedDescription
                     let next = range.lowerBound + printed
-                    status = printed < total
-                        ? "\(detail) \(printed) labels confirmed. Check PDF page \(next) before resuming."
-                        : "\(detail) All \(printed) labels reported printed. Check the output."
+                    if printed < total {
+                        resume = ResumePoint(document: document, pages: next...range.upperBound)
+                        status = "\(detail) \(printed) of \(total) labels confirmed. Fix the printer, tear off "
+                            + "any partly printed label, then click Resume to continue from PDF page \(next)."
+                    } else {
+                        status = "\(detail) All \(printed) labels reported printed. Check the output."
+                    }
                 } else {
                     status = error is CancellationError ? "Stopped before sending labels." : error.localizedDescription
                 }
             }
         }
     }
+}
+
+struct ResumePoint {
+    let document: PDFDocument
+    let pages: ClosedRange<Int>
 }
 
 struct LabelPreview: NSViewRepresentable {

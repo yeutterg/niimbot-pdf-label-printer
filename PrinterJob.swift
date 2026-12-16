@@ -188,6 +188,26 @@ final class PrinterJob {
         guard end == [1] else { throw LabelError("The printer did not confirm the end of the job.") }
     }
 
+    /// Plain-language text for the M2_H's print-status error codes.
+    static func describe(printerError code: UInt8) -> String {
+        let detail: String
+        switch code {
+        case 0x01: detail = "The lid is open. Close it"
+        case 0x02: detail = "The printer is out of labels. Load a new roll"
+        case 0x03: detail = "The battery is low. Charge the printer"
+        case 0x07: detail = "The printhead overheated. Let it cool for a few minutes"
+        case 0x08: detail = "A label did not feed correctly. Open the lid, check for a jam or the end of "
+                + "the roll, reseat the roll, and close the lid"
+        case 0x0b: detail = "The printer is too cold. Let it warm up"
+        case 0x0d: detail = "No ribbon was detected. Install the ribbon"
+        case 0x0e, 0x35: detail = "The ribbon does not match. Use a ribbon made for this label stock"
+        case 0x0f: detail = "The ribbon is used up. Install a new ribbon"
+        case 0x10: detail = "The label stock does not match. Use 50 × 30 mm gap labels"
+        default: detail = "Check the labels, ribbon, and lid"
+        }
+        return "The printer stopped (error \(code)). \(detail)."
+    }
+
     private func sendRows(_ frames: [Data]) async throws {
         var bundle = Data()
         for frame in frames {
@@ -206,7 +226,7 @@ final class PrinterJob {
             do {
                 let status = try await exchange(0xa3, [1], expected: 0xb3, seconds: 1)
                 if status.count == 10, status[6] != 0 {
-                    throw LabelError("The printer stopped with error \(status[6]).")
+                    throw LabelError(Self.describe(printerError: status[6]))
                 }
                 if status.count >= 4, status.starts(with: be16(target)) { return }
             } catch is PrinterTimeout {

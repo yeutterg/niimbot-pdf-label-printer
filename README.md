@@ -15,8 +15,9 @@ Download the universal app for macOS 13 or newer, unzip it, and open
   M2_H's 300 dpi printhead and slightly insets the PDF to fit the printable area.
 - **Darkness** sets the gray level that prints black (default 150; higher
   prints darker). Raise it if thin lines or light gray print faintly.
-- If a job stops, use the confirmed count and inspect the indicated PDF page
-  before resuming. Start with one page to check alignment on your stock.
+- If a job stops, the status explains the printer error. Fix it, tear off any
+  partly printed label, and click **Resume from Page N** to reconnect and print
+  the rest of the same range. Start with one page to check alignment on your stock.
 
 ## Build
 
