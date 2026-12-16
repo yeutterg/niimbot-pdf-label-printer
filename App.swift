@@ -5,7 +5,7 @@ import SwiftUI
 @main
 struct LabelPrinterApp: App {
     var body: some Scene {
-        WindowGroup("PDF Label Printer") {
+        WindowGroup("Bulk PDF Printing App for Niimbot Thermal Printers") {
             LabelPrinterView()
                 .frame(minWidth: 560, minHeight: 570)
         }

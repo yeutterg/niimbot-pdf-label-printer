@@ -3,16 +3,16 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleDisplayName</key><string>PDF Label Printer</string>
-    <key>CFBundleExecutable</key><string>PDFLabelPrinter</string>
+    <key>CFBundleDisplayName</key><string>Bulk PDF Printing App for Niimbot Thermal Printers</string>
+    <key>CFBundleExecutable</key><string>BulkPDFPrinter</string>
     <key>CFBundleIdentifier</key><string>io.github.yeutterg.niimbot-pdf-label-printer</string>
-    <key>CFBundleName</key><string>PDF Label Printer</string>
+    <key>CFBundleName</key><string>Bulk PDF Printing App for Niimbot Thermal Printers</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>PDF Label Printer uses Bluetooth to send the selected PDF pages to your NIIMBOT printer.</string>
+    <string>Bulk PDF Printing App for Niimbot Thermal Printers uses Bluetooth to send the selected PDF pages to your NIIMBOT printer.</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

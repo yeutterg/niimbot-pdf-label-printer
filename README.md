@@ -5,7 +5,7 @@ your NIIMBOT M2_H over Bluetooth or USB, and click **Print Range**. One PDF
 page prints as one label. The same print action sends every selected page.
 
 Download the universal app for macOS 13 or newer, unzip it, and open
-**PDF Label Printer.app**. [Latest release](https://github.com/yeutterg/niimbot-pdf-label-printer/releases/latest)
+**Bulk PDF Printing App for Niimbot Thermal Printers.app**. [Latest release](https://github.com/yeutterg/niimbot-pdf-label-printer/releases/latest)
 
 - **Bluetooth**. Power on the printer, click **Scan**, select the printer, and
   click **Connect**. Grant Bluetooth access when macOS asks.
@@ -22,8 +22,8 @@ Download the universal app for macOS 13 or newer, unzip it, and open
 ## Build
 
 Run `./build.sh` on macOS with Xcode or Command Line Tools. The script writes
-`build/PDF Label Printer.zip`, which contains an ad-hoc-signed universal app
-for macOS 13 or newer. Unzip it and open **PDF Label Printer.app**.
+`build/Bulk PDF Printing App for Niimbot Thermal Printers.zip`, which contains an ad-hoc-signed universal app
+for macOS 13 or newer. Unzip it and open **Bulk PDF Printing App for Niimbot Thermal Printers.app**.
 
 Run the printer simulation on macOS with:
 
