@@ -22,6 +22,18 @@ struct PrinterSmokeTest {
         precondition(pages[0].bitmap.prefix(75 * LabelRaster.stride).contains(where: { $0 != 0 }))
         precondition(pages[0].bitmap.suffix(75 * LabelRaster.stride).allSatisfy { $0 == 0 })
 
+        let grayData = NSMutableData()
+        let grayContext = CGContext(consumer: CGDataConsumer(data: grayData)!, mediaBox: &mediaBox, nil)!
+        grayContext.beginPDFPage(nil)
+        grayContext.setFillColor(gray: 0.55, alpha: 1)
+        grayContext.fill(CGRect(x: 20, y: 20, width: 40, height: 40))
+        grayContext.endPDFPage()
+        grayContext.closePDF()
+        let grayPage = PDFDocument(data: grayData as Data)!.page(at: 0)!
+        precondition((try? LabelRaster(page: grayPage, threshold: 128)) == nil)
+        let darker = try LabelRaster(page: grayPage)
+        precondition(darker.bitmap.contains(where: { $0 != 0 }))
+
         let connection = TestPrinter()
         let printer = PrinterJob(connection)
         try await printer.identify()
@@ -42,7 +54,7 @@ struct PrinterSmokeTest {
         } catch {
             precondition(failingConnection.ends == 1 && progress == [1])
         }
-        print("PDF raster orientation, distinct range pages, batch protocol, and partial failure passed.")
+        print("Darkness threshold, PDF raster orientation, distinct range pages, batch protocol, and partial failure passed.")
     }
 }
 

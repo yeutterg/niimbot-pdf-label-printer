@@ -13,6 +13,8 @@ Download the universal app for macOS 13 or newer, unzip it, and open
   select the macOS USB serial port and click **Connect**.
 - Use 50 × 30 mm gap-label stock and its matching ribbon. The app targets the
   M2_H's 300 dpi printhead and slightly insets the PDF to fit the printable area.
+- **Darkness** sets the gray level that prints black (default 150; higher
+  prints darker). Raise it if thin lines or light gray print faintly.
 - If a job stops, use the confirmed count and inspect the indicated PDF page
   before resuming. Start with one page to check alignment on your stock.
 

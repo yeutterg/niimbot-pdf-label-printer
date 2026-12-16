@@ -7,9 +7,9 @@ struct LabelPrinterApp: App {
     var body: some Scene {
         WindowGroup("PDF Label Printer") {
             LabelPrinterView()
-                .frame(minWidth: 540, minHeight: 530)
+                .frame(minWidth: 560, minHeight: 570)
         }
-        .defaultSize(width: 660, height: 620)
+        .defaultSize(width: 660, height: 660)
         .commands { CommandGroup(replacing: .newItem) {} }
     }
 }
@@ -40,6 +40,7 @@ struct LabelPrinterView: View {
     @State private var printed = 0
     @State private var total = 0
     @State private var status = "Open a label PDF to get started."
+    @AppStorage("threshold") private var threshold = Double(LabelRaster.defaultThreshold)
 
     private var range: ClosedRange<Int>? {
         guard let document, let start = Int(first), let end = Int(last),
@@ -92,6 +93,19 @@ struct LabelPrinterView: View {
                 else if document != nil { Text("Enter a valid page range.").foregroundStyle(.red) }
             }
             .disabled(document == nil || work != nil)
+
+            HStack {
+                Text("Darkness").fontWeight(.medium)
+                Slider(value: $threshold, in: 50...250, step: 5)
+                    .accessibilityLabel("Darkness threshold")
+                    .frame(maxWidth: 260)
+                Text("\(Int(threshold))").monospacedDigit().frame(width: 32, alignment: .trailing)
+                Button("Reset") { threshold = Double(LabelRaster.defaultThreshold) }
+                    .disabled(Int(threshold) == LabelRaster.defaultThreshold)
+                Spacer()
+                Text("Higher prints darker").foregroundStyle(.secondary)
+            }
+            .disabled(work != nil)
 
             Divider()
 
@@ -226,6 +240,7 @@ struct LabelPrinterView: View {
 
     private func printRange() {
         guard let document, let range, let job else { return }
+        let cutoff = Int(threshold)
         printed = 0
         total = range.count
         isPrinting = true
@@ -239,7 +254,7 @@ struct LabelPrinterView: View {
                     status = "Preparing PDF page \(number)…"
                     guard let page = document.page(at: number - 1) else { throw LabelError("Missing PDF page \(number).") }
                     do {
-                        pages.append(try LabelRaster(page: page))
+                        pages.append(try LabelRaster(page: page, threshold: cutoff))
                     } catch {
                         throw LabelError("PDF page \(number). \(error.localizedDescription)")
                     }

@@ -14,10 +14,13 @@ struct LabelRaster {
     static let width = 576
     static let height = 354
     static let stride = width / 8
+    /// Gray levels below this print black; higher values print darker labels.
+    static let defaultThreshold = 150
 
     let bitmap: [UInt8]
 
-    init(page: PDFPage) throws {
+    init(page: PDFPage, threshold: Int = defaultThreshold) throws {
+        let cutoff = UInt8(clamping: threshold)
         let box = page.bounds(for: .mediaBox)
         let mm = CGSize(width: box.width * 25.4 / 72, height: box.height * 25.4 / 72)
         guard (48...52).contains(mm.width), (28...32).contains(mm.height) else {
@@ -47,7 +50,7 @@ struct LabelRaster {
         var bits = [UInt8](repeating: 0, count: Self.stride * Self.height)
         for row in 0..<Self.height {
             let source = row * Self.width
-            for column in 0..<Self.width where pixels[source + column] < 128 {
+            for column in 0..<Self.width where pixels[source + column] < cutoff {
                 bits[row * Self.stride + column / 8] |= 0x80 >> (column % 8)
             }
         }
