@@ -34,14 +34,53 @@ struct PrinterSmokeTest {
         let darker = try LabelRaster(page: grayPage)
         precondition(darker.bitmap.contains(where: { $0 != 0 }))
 
+        // Other label sizes: true 300 dpi size, centered; sideways pages turn; too-wide pages fail.
+        func solidPage(_ widthMM: Double, _ heightMM: Double) -> PDFPage {
+            let data = NSMutableData()
+            var box = CGRect(x: 0, y: 0, width: widthMM / 25.4 * 72, height: heightMM / 25.4 * 72)
+            let pdf = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, nil)!
+            pdf.beginPDFPage(nil)
+            pdf.fill(box)
+            pdf.endPDFPage()
+            pdf.closePDF()
+            return PDFDocument(data: data as Data)!.page(at: 0)!
+        }
+        func inkColumns(_ raster: LabelRaster) -> ClosedRange<Int> {
+            let row = raster.rows / 2 * LabelRaster.stride
+            let columns = (0..<LabelRaster.width).filter {
+                raster.bitmap[row + $0 / 8] & (0x80 >> ($0 % 8)) != 0
+            }
+            return columns.first!...columns.last!
+        }
+        let narrow = try LabelRaster(page: solidPage(40, 30))
+        let narrowInk = inkColumns(narrow)
+        precondition(narrow.rows == 354 && abs(narrowInk.count - 472) <= 2)
+        precondition(abs(narrowInk.lowerBound - (LabelRaster.width - narrowInk.upperBound - 1)) <= 2)
+        let long = try LabelRaster(page: solidPage(50, 80))
+        precondition(long.rows == 945)
+        let portrait = try LabelRaster(page: solidPage(30, 50))
+        precondition(portrait.rows == 591 && abs(inkColumns(portrait).count - 354) <= 2)
+        let wide = solidPage(80, 40)
+        precondition((try? LabelLayout(page: wide))?.turned == true)
+        let turned = try LabelRaster(page: wide)
+        precondition(turned.rows == 945 && abs(inkColumns(turned).count - 472) <= 2)
+        precondition((try? LabelLayout(page: solidPage(70, 60))) == nil)
+        precondition((try? LabelLayout(page: solidPage(25, 15)))?.sizeText == "25 × 15 mm")
+
         let connection = TestPrinter()
         let printer = PrinterJob(connection)
         try await printer.identify()
         var progress: [Int] = []
         try await printer.printPages(pages) { progress.append($0) }
-        precondition(connection.starts == [[0, 2, 0, 0, 0, 0, 0]])
+        precondition(connection.starts == [[0, 2, 0, 0, 0, 0, 0]] && connection.sizes == [[1, 98, 2, 64, 0, 1], [1, 98, 2, 64, 0, 1]])
         precondition(connection.ends == 1 && progress == [1, 2])
         precondition(connection.bitmaps == pages.map(\.bitmap))
+
+        let mixed = TestPrinter()
+        let mixedJob = PrinterJob(mixed)
+        try await mixedJob.identify()
+        try await mixedJob.printPages([narrow, long, turned]) { _ in }
+        precondition(mixed.bitmaps == [narrow.bitmap, long.bitmap, turned.bitmap])
 
         let failingConnection = TestPrinter()
         failingConnection.failPage = 2
@@ -62,7 +101,7 @@ struct PrinterSmokeTest {
         try await resumedJob.printPages(Array(pages.dropFirst(progress.count))) { _ in }
         precondition(resumed.bitmaps == [pages[1].bitmap] && resumed.ends == 1)
         precondition(PrinterJob.describe(printerError: 8).contains("did not feed"))
-        print("Darkness threshold, PDF raster orientation, distinct range pages, batch protocol, partial failure, and resume passed.")
+        print("Label sizes and rotation, mixed-size jobs, darkness threshold, PDF raster orientation, distinct range pages, batch protocol, partial failure, and resume passed.")
     }
 }
 
@@ -70,12 +109,14 @@ struct PrinterSmokeTest {
 private final class TestPrinter: PrinterConnection {
     let writeSize = 240
     var starts: [[UInt8]] = []
+    var sizes: [[UInt8]] = []
     var ends = 0
     var bitmaps: [[UInt8]] = []
     var failPage: Int?
     private var reader = PacketReader()
     private var replies = Data()
     private var rows: [UInt8] = []
+    private var pageRows = 0
 
     func send(_ bytes: Data) async throws {
         reader.append(bytes)
@@ -96,7 +137,9 @@ private final class TestPrinter: PrinterConnection {
                 rows = []
                 reply(0x04)
             case 0x13:
-                precondition(packet.payload == [1, 98, 2, 64, 0, 1])
+                precondition(packet.payload.suffix(4) == [2, 64, 0, 1])
+                sizes.append(packet.payload)
+                pageRows = Int(packet.payload[0]) * 256 + Int(packet.payload[1])
                 reply(0x14)
             case 0x84, 0x85:
                 let content = packet.payload
@@ -106,7 +149,7 @@ private final class TestPrinter: PrinterConnection {
                 let bitmap = packet.command == 0x84 ? [UInt8](repeating: 0, count: LabelRaster.stride) : Array(content.dropFirst(6))
                 for _ in 0..<count { rows.append(contentsOf: bitmap) }
             case 0xe3:
-                precondition(rows.count == LabelRaster.stride * LabelRaster.height)
+                precondition(rows.count == LabelRaster.stride * pageRows)
                 if failPage == bitmaps.count + 1 {
                     reply(0xdb, [6])
                 } else {

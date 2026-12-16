@@ -52,11 +52,12 @@ struct LabelPrinterView: View {
     @State private var connection: (any PrinterConnection)?
     @State private var job: PrinterJob?
     @State private var isConnecting = false
-    @State private var printerNote = "Choose Bluetooth or USB, then scan for your printer."
+    @State private var printerNote = ""
 
     // Document and preview
     @State private var document: PDFDocument?
     @State private var filename = ""
+    @State private var labelSize = ""
     @State private var currentPage = 1
     @State private var pageField = "1"
     @State private var jump: PageJump?
@@ -124,9 +125,7 @@ struct LabelPrinterView: View {
                 .disabled(locked)
                 .onChange(of: link) { _ in
                     bluetooth.stopScan()
-                    printerNote = link == .usb
-                        ? "Plug in a USB data cable, then click Refresh."
-                        : "Power on the printer, then click Scan."
+                    printerNote = ""
                 }
 
                 Group {
@@ -163,14 +162,16 @@ struct LabelPrinterView: View {
                 }
             }
 
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(job != nil ? Color.green : isConnecting ? Color.orange : Color.secondary.opacity(0.5))
-                    .frame(width: 8, height: 8)
-                Text(printerNote)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+            if !printerNote.isEmpty {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(job != nil ? Color.green : isConnecting ? Color.orange : Color.secondary.opacity(0.5))
+                        .frame(width: 8, height: 8)
+                    Text(printerNote)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
         }
     }
@@ -185,11 +186,11 @@ struct LabelPrinterView: View {
                         .fontWeight(.medium)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(document == nil
-                         ? "50 × 30 mm pages. One PDF page prints as one label."
-                         : "\(pageCount) pages · 50 × 30 mm label stock")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    if document != nil {
+                        Text("\(pageCount) page\(pageCount == 1 ? "" : "s") · \(labelSize)")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 Button(action: choosePDF) { Label("Open PDF…", systemImage: "doc") }
@@ -239,7 +240,7 @@ struct LabelPrinterView: View {
                     .overlay {
                         VStack(spacing: 8) {
                             Image(systemName: "doc.richtext").font(.system(size: 36)).foregroundStyle(.secondary)
-                            Text("Drop a label PDF here, or click Open PDF…").foregroundStyle(.secondary)
+                            Text("Drop a PDF here").foregroundStyle(.secondary)
                         }
                     }
                     .frame(minHeight: 240, maxHeight: .infinity)
@@ -288,9 +289,7 @@ struct LabelPrinterView: View {
                     last = String(max(1, pageCount))
                 }
                 Spacer()
-                if let range {
-                    Text("\(range.count) label\(range.count == 1 ? "" : "s")").foregroundStyle(.secondary)
-                } else if document != nil {
+                if range == nil && document != nil {
                     Text("Enter a valid page range.").foregroundStyle(.red)
                 }
             }
@@ -300,12 +299,11 @@ struct LabelPrinterView: View {
                 Text("Darkness").fontWeight(.medium).frame(width: 70, alignment: .leading)
                 Slider(value: $threshold, in: 50...250, step: 5)
                     .accessibilityLabel("Darkness threshold")
+                    .help("Gray levels darker than this print black. Higher prints darker.")
                     .frame(maxWidth: 240)
                 Text("\(Int(threshold))").monospacedDigit().frame(width: 32, alignment: .trailing)
                 Button("Reset") { threshold = Double(LabelRaster.defaultThreshold) }
                     .disabled(Int(threshold) == LabelRaster.defaultThreshold)
-                Spacer()
-                Text("Higher prints darker").font(.callout).foregroundStyle(.secondary)
             }
             .disabled(work != nil)
 
@@ -351,8 +349,6 @@ struct LabelPrinterView: View {
     private var printHint: String {
         if isPrinting { return "" }
         if let pendingResume { return "\(pendingResume.count) labels left from the stopped print." }
-        if job == nil { return "Connect the printer to print." }
-        if document == nil { return "Open a PDF to print." }
         return ""
     }
 
@@ -389,13 +385,32 @@ struct LabelPrinterView: View {
             show("That file is not a readable, unlocked PDF.", .error)
             return
         }
+        // Check every page's size up front so a bad page is reported now, not partway through a print.
+        var sizes = Set<String>()
+        var turned = false
+        var problem: String?
+        for index in 0..<pdf.pageCount {
+            guard let page = pdf.page(at: index) else { continue }
+            do {
+                let layout = try LabelLayout(page: page)
+                sizes.insert(layout.sizeText)
+                turned = turned || layout.turned
+            } catch {
+                problem = problem ?? "PDF page \(index + 1): \(error.localizedDescription)"
+            }
+        }
         document = pdf
         resume = nil
         filename = url.lastPathComponent
+        labelSize = (sizes.count == 1 ? sizes.first! : "mixed label sizes") + (turned ? " · turned to fit" : "")
         first = "1"
         last = String(pdf.pageCount)
         go(to: 1)
-        show("Opened \(url.lastPathComponent) · \(pdf.pageCount) pages.")
+        if let problem {
+            show(problem, .error)
+        } else {
+            show("Opened \(url.lastPathComponent).")
+        }
     }
 
     private func findPrinters() {

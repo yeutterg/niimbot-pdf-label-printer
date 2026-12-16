@@ -1,7 +1,7 @@
 # Bulk PDF Printing App for Niimbot Thermal Printers
 
-Print a multi-page 50 × 30 mm label PDF on a NIIMBOT M2_H, one label per page,
-over Bluetooth or USB. The app works top to bottom in three steps.
+Print a multi-page label PDF on a NIIMBOT M2_H, one label per page, over
+Bluetooth or USB. The app works top to bottom in three steps.
 
 Download the universal app for macOS 13 or newer, unzip it, and open
 **Bulk PDF Printing App for Niimbot Thermal Printers.app**. [Latest release](https://github.com/yeutterg/niimbot-pdf-label-printer/releases/latest)
@@ -22,9 +22,13 @@ Messages appear as a banner at the top of the window. If a print stops, the
 banner explains the printer error. Fix it, tear off any partly printed label,
 and click **Resume from Page N** to reconnect and print the rest.
 
-Use 50 × 30 mm gap-label stock and its matching ribbon. The app targets the
-M2_H's 300 dpi printhead and slightly insets the PDF to fit the printable area.
-Start with one page to check alignment on your stock.
+Make each PDF page the size of one label, such as 50 × 30 mm or 40 × 60 mm.
+The page width runs across the printhead and its height runs along the feed.
+Labels print at true size at 300 dpi, centered on the printhead. Labels up to
+50 mm wide work; content wider than the 48.8 mm printable width is scaled down
+slightly. A page wider than 50 mm that fits sideways is turned automatically.
+Pages in one PDF can be different sizes. Use gap labels and their matching
+ribbon, and start with one page to check alignment on your stock.
 
 ## Build
 

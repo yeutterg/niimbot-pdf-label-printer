@@ -10,24 +10,70 @@ struct LabelError: LocalizedError {
     }
 }
 
+/// How a PDF page maps onto the M2_H: its label size, whether it is turned sideways, and its raster size.
+struct LabelLayout {
+    /// The printhead's 300 dpi resolution, in dots per PDF point.
+    static let dotsPerPoint = 300.0 / 72
+    /// Widest label, across the printhead. Wider content within this is scaled to the printable width.
+    static let maxWidthMM = 52.0
+    static let minSideMM = 5.0
+    static let maxLengthMM = 300.0
+
+    /// Label size in millimeters as printed: width across the printhead, length along the feed.
+    let widthMM: Double
+    let lengthMM: Double
+    /// True when the page is turned a quarter turn so it fits across the printhead.
+    let turned: Bool
+    /// Rows to print, one per dot of label length.
+    let rows: Int
+
+    init(page: PDFPage) throws {
+        let box = page.bounds(for: .mediaBox)
+        // Honor the page's own /Rotate setting, as a PDF viewer would.
+        let sideways = abs(page.rotation) % 180 == 90
+        let pageWidth = (sideways ? box.height : box.width) * 25.4 / 72
+        let pageHeight = (sideways ? box.width : box.height) * 25.4 / 72
+        guard min(pageWidth, pageHeight) >= Self.minSideMM else {
+            throw LabelError("Pages must be at least \(Int(Self.minSideMM)) mm on each side.")
+        }
+        // Turn pages that only fit across the printhead sideways.
+        turned = pageWidth > Self.maxWidthMM && pageHeight <= Self.maxWidthMM
+        widthMM = turned ? pageHeight : pageWidth
+        lengthMM = turned ? pageWidth : pageHeight
+        guard widthMM <= Self.maxWidthMM else {
+            throw LabelError("Labels can be at most 50 mm wide. This page is "
+                             + "\(Self.format(pageWidth)) × \(Self.format(pageHeight)) mm.")
+        }
+        guard lengthMM <= Self.maxLengthMM else {
+            throw LabelError("Labels can be at most \(Int(Self.maxLengthMM)) mm long.")
+        }
+        rows = Int((lengthMM / 25.4 * 300).rounded())
+    }
+
+    var sizeText: String { "\(Self.format(widthMM)) × \(Self.format(lengthMM)) mm" }
+
+    static func format(_ mm: Double) -> String {
+        let rounded = (mm * 2).rounded() / 2
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+    }
+}
+
 struct LabelRaster {
+    /// Dots across the M2_H printhead (48.8 mm at 300 dpi).
     static let width = 576
-    static let height = 354
     static let stride = width / 8
     /// Gray levels below this print black; higher values print darker labels.
     static let defaultThreshold = 150
 
+    let rows: Int
     let bitmap: [UInt8]
 
     init(page: PDFPage, threshold: Int = defaultThreshold) throws {
         let cutoff = UInt8(clamping: threshold)
-        let box = page.bounds(for: .mediaBox)
-        let mm = CGSize(width: box.width * 25.4 / 72, height: box.height * 25.4 / 72)
-        guard (48...52).contains(mm.width), (28...32).contains(mm.height) else {
-            throw LabelError("Use a landscape PDF with 50 × 30 mm pages.")
-        }
+        let layout = try LabelLayout(page: page)
+        let rows = layout.rows
         guard let pdfPage = page.pageRef,
-              let context = CGContext(data: nil, width: Self.width, height: Self.height,
+              let context = CGContext(data: nil, width: Self.width, height: rows,
                                       bitsPerComponent: 8, bytesPerRow: Self.width,
                                       space: CGColorSpaceCreateDeviceGray(),
                                       bitmapInfo: CGImageAlphaInfo.none.rawValue),
@@ -35,37 +81,44 @@ struct LabelRaster {
             throw LabelError("The PDF page could not be rendered.")
         }
 
-        let area = CGRect(x: 0, y: 0, width: Self.width, height: Self.height)
         context.setFillColor(gray: 1, alpha: 1)
-        context.fill(area)
-        let scale = min((area.width - 10) / box.width, area.height / box.height)
-        context.translateBy(x: (area.width - box.width * scale) / 2,
-                            y: (area.height - box.height * scale) / 2)
+        context.fill(CGRect(x: 0, y: 0, width: Self.width, height: rows))
+
+        // The page as a viewer shows it, in points.
+        let box = page.bounds(for: .mediaBox)
+        let upright = abs(page.rotation) % 180 == 90 ? CGSize(width: box.height, height: box.width) : box.size
+        let across = layout.turned ? upright.height : upright.width
+        let along = layout.turned ? upright.width : upright.height
+        // True size at 300 dpi, shrunk only to stay inside the printable width.
+        let scale = min(LabelLayout.dotsPerPoint, CGFloat(Self.width - 10) / across, CGFloat(rows) / along)
+        context.translateBy(x: CGFloat(Self.width) / 2, y: CGFloat(rows) / 2)
+        if layout.turned { context.rotate(by: -.pi / 2) }
         context.scaleBy(x: scale, y: scale)
-        context.concatenate(pdfPage.getDrawingTransform(.mediaBox,
-                                                        rect: CGRect(origin: .zero, size: box.size),
+        context.translateBy(x: -upright.width / 2, y: -upright.height / 2)
+        context.concatenate(pdfPage.getDrawingTransform(.mediaBox, rect: CGRect(origin: .zero, size: upright),
                                                         rotate: 0, preserveAspectRatio: true))
         context.drawPDFPage(pdfPage)
 
-        var bits = [UInt8](repeating: 0, count: Self.stride * Self.height)
-        for row in 0..<Self.height {
+        var bits = [UInt8](repeating: 0, count: Self.stride * rows)
+        for row in 0..<rows {
             let source = row * Self.width
             for column in 0..<Self.width where pixels[source + column] < cutoff {
                 bits[row * Self.stride + column / 8] |= 0x80 >> (column % 8)
             }
         }
         guard bits.contains(where: { $0 != 0 }) else { throw LabelError("The PDF page is blank.") }
+        self.rows = rows
         bitmap = bits
     }
 
     func rowFrames() -> [Data] {
         var frames: [Data] = []
         var row = 0
-        while row < Self.height {
+        while row < rows {
             let start = row * Self.stride
             let bytes = bitmap[start..<start + Self.stride]
             var count = 1
-            while row + count < Self.height && count < 200 {
+            while row + count < rows && count < 200 {
                 let next = (row + count) * Self.stride
                 guard bytes.elementsEqual(bitmap[next..<next + Self.stride]) else { break }
                 count += 1
@@ -172,7 +225,7 @@ final class PrinterJob {
             for (index, page) in pages.enumerated() {
                 try Task.checkCancellation()
                 _ = try await exchange(0x03, [1], expected: 0x04)
-                let size = be16(LabelRaster.height) + be16(LabelRaster.width) + [0, 1]
+                let size = be16(page.rows) + be16(LabelRaster.width) + [0, 1]
                 _ = try await exchange(0x13, size, expected: 0x14)
                 try await sendRows(page.rowFrames())
                 _ = try await exchange(0xe3, [1], expected: 0xe4, seconds: 12)
@@ -202,7 +255,7 @@ final class PrinterJob {
         case 0x0d: detail = "No ribbon was detected. Install the ribbon"
         case 0x0e, 0x35: detail = "The ribbon does not match. Use a ribbon made for this label stock"
         case 0x0f: detail = "The ribbon is used up. Install a new ribbon"
-        case 0x10: detail = "The label stock does not match. Use 50 × 30 mm gap labels"
+        case 0x10: detail = "The label stock does not match. Use gap labels and reseat the roll"
         default: detail = "Check the labels, ribbon, and lid"
         }
         return "The printer stopped (error \(code)). \(detail)."
