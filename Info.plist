@@ -8,8 +8,8 @@
     <key>CFBundleIdentifier</key><string>io.github.yeutterg.niimbot-pdf-label-printer</string>
     <key>CFBundleName</key><string>Bulk PDF Printing App for Niimbot Thermal Printers</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Bulk PDF Printing App for Niimbot Thermal Printers uses Bluetooth to send the selected PDF pages to your NIIMBOT printer.</string>

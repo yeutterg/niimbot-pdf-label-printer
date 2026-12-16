@@ -1,23 +1,30 @@
 # Bulk PDF Printing App for Niimbot Thermal Printers
 
-Open a 50 × 30 mm label PDF, choose the inclusive page range, connect
-your NIIMBOT M2_H over Bluetooth or USB, and click **Print Range**. One PDF
-page prints as one label. The same print action sends every selected page.
+Print a multi-page 50 × 30 mm label PDF on a NIIMBOT M2_H, one label per page,
+over Bluetooth or USB. The app works top to bottom in three steps.
 
 Download the universal app for macOS 13 or newer, unzip it, and open
 **Bulk PDF Printing App for Niimbot Thermal Printers.app**. [Latest release](https://github.com/yeutterg/niimbot-pdf-label-printer/releases/latest)
 
-- **Bluetooth**. Power on the printer, click **Scan**, select the printer, and
-  click **Connect**. Grant Bluetooth access when macOS asks.
-- **USB**. Plug in a USB data cable, choose **USB**, click **Refresh**, then
-  select the macOS USB serial port and click **Connect**.
-- Use 50 × 30 mm gap-label stock and its matching ribbon. The app targets the
-  M2_H's 300 dpi printhead and slightly insets the PDF to fit the printable area.
-- **Darkness** sets the gray level that prints black (default 150; higher
-  prints darker). Raise it if thin lines or light gray print faintly.
-- If a job stops, the status explains the printer error. Fix it, tear off any
-  partly printed label, and click **Resume from Page N** to reconnect and print
-  the rest of the same range. Start with one page to check alignment on your stock.
+1. **Connect printer**.
+   - **Bluetooth**: power on the printer, click **Scan**, select it, and click
+     **Connect**. Grant Bluetooth access when macOS asks.
+   - **USB**: plug in a USB data cable, choose **USB**, click **Refresh**, select
+     the serial port, and click **Connect**.
+2. **Open label PDF**. Click **Open PDF…** or drop a PDF on the window. Scroll
+   the preview to see every page. The badge shows the page at the top and
+   whether it is in the print range. Use the arrows or type a page number to
+   jump, and **Start range here** / **End range here** to set the range.
+3. **Print**. Check the page range, set **Darkness** (the gray level that
+   prints black: default 150, higher prints darker), and click **Print N Labels**.
+
+Messages appear as a banner at the top of the window. If a print stops, the
+banner explains the printer error. Fix it, tear off any partly printed label,
+and click **Resume from Page N** to reconnect and print the rest.
+
+Use 50 × 30 mm gap-label stock and its matching ribbon. The app targets the
+M2_H's 300 dpi printhead and slightly insets the PDF to fit the printable area.
+Start with one page to check alignment on your stock.
 
 ## Build
 
